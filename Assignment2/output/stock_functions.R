@@ -26,7 +26,7 @@ load_stock_data <- function(portfolio_file = "portfolio.txt") {
 
     cat("Downloading stock:", symbol, "\n")
 
-    tryCatch({
+    stock_df <- tryCatch({
 
       # Download stock information from Yahoo Finance
       data <- quantmod::getSymbols(
@@ -37,27 +37,28 @@ load_stock_data <- function(portfolio_file = "portfolio.txt") {
 
       # Convert downloaded data into a data frame
       stock_df <- data.frame(
-    Date = as.Date(xts::index(data)),
-    Open = as.numeric(quantmod::Op(data)),
-    High = as.numeric(quantmod::Hi(data)),
-    Low = as.numeric(quantmod::Lo(data)),
-    Close = as.numeric(quantmod::Cl(data)),
-    Volume = as.numeric(quantmod::Vo(data)),
-    Adjusted_Close = as.numeric(quantmod::Ad(data))
-        
+        Date = as.Date(zoo::index(data)),
+        Open = as.numeric(quantmod::Op(data)),
+        High = as.numeric(quantmod::Hi(data)),
+        Low = as.numeric(quantmod::Lo(data)),
+        Close = as.numeric(quantmod::Cl(data)),
+        Volume = as.numeric(quantmod::Vo(data)),
+        Adjusted_Close = as.numeric(quantmod::Ad(data))
       )
 
-      # Store stock data
-      stock_data[[symbol]] <<- stock_df
-
       cat("Successfully downloaded:", symbol, "\n")
+
+      stock_df
 
     }, error = function(e) {
 
       cat("Download failed for:", symbol, "\n")
       cat("Reason:", e$message, "\n")
 
+      NULL
     })
+
+    stock_data[[symbol]] <- stock_df
   }
 
   return(stock_data)
