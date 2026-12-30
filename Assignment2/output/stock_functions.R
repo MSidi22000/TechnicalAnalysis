@@ -37,13 +37,14 @@ load_stock_data <- function(portfolio_file = "portfolio.txt") {
 
       # Convert downloaded data into a data frame
       stock_df <- data.frame(
-        Date = as.Date(xts::index(data)),
-        Open = as.numeric(quantmod::Op(data)),
-        High = as.numeric(quantmod::Hi(data)),
-        Low = as.numeric(quantmod::Lo(data)),
-        Close = as.numeric(quantmod::Cl(data)),
-        Volume = as.numeric(quantmod::Vo(data)),
-        Adjusted_Close = as.numeric(quantmod::Ad(data))
+    Date = as.Date(xts::index(data)),
+    Open = as.numeric(quantmod::Op(data)),
+    High = as.numeric(quantmod::Hi(data)),
+    Low = as.numeric(quantmod::Lo(data)),
+    Close = as.numeric(quantmod::Cl(data)),
+    Volume = as.numeric(quantmod::Vo(data)),
+    Adjusted_Close = as.numeric(quantmod::Ad(data))
+        
       )
 
       # Store stock data
