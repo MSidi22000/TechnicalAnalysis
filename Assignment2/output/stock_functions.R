@@ -1,137 +1,90 @@
-
-# BDA400 - Assignment 2
-# Stock Data Loading and Statistics Functions
+# stock_functions.R
+# Functions to import stock data with quantmod and compute basic statistics
 
 library(quantmod)
 library(TTR)
 
-# Function 1: Load stock data from portfolio.txt
-
-load_stock_data <- function(portfolio_file = "portfolio.txt") {
-
-  if (!file.exists(portfolio_file)) {
-    stop("portfolio.txt was not found.")
+load_stock_data <- function(file_path = "portfolio.txt",
+                            from_date = "2024-01-01",
+                            to_date = Sys.Date()) {
+  if (!file.exists(file_path)) {
+    stop(paste("Portfolio file not found:", file_path))
   }
 
-  # Read stock symbols
-  symbols <- readLines(portfolio_file)
-  symbols <- trimws(symbols)
+  # Read symbols, remove blank lines and whitespace
+  lines <- readLines(file_path, warn = FALSE)
+  symbols <- trimws(lines)
   symbols <- symbols[symbols != ""]
 
-  # Create a list for stock data
-  stock_data <- list()
+  stock_list <- list()
 
-  # Download data for each stock
-  for (symbol in symbols) {
-
-    cat("Downloading stock:", symbol, "\n")
-
-    stock_df <- tryCatch({
-
-      # Download stock information from Yahoo Finance
-      data <- quantmod::getSymbols(
-        symbol,
+  for (sym in symbols) {
+    message("Downloading data for: ", sym)
+    tryCatch({
+      # auto.assign = FALSE returns the xts object directly instead of global env
+      raw_data <- getSymbols(
+        Symbols = sym,
         src = "yahoo",
+        from = from_date,
+        to = to_date,
         auto.assign = FALSE
       )
 
-      # Convert downloaded data into a data frame
-      stock_df <- data.frame(
-        Date = as.Date(zoo::index(data)),
-        Open = as.numeric(quantmod::Op(data)),
-        High = as.numeric(quantmod::Hi(data)),
-        Low = as.numeric(quantmod::Lo(data)),
-        Close = as.numeric(quantmod::Cl(data)),
-        Volume = as.numeric(quantmod::Vo(data)),
-        Adjusted_Close = as.numeric(quantmod::Ad(data))
+      df <- data.frame(
+        Date = index(raw_data),
+        coredata(raw_data),
+        stringsAsFactors = FALSE
       )
 
-      cat("Successfully downloaded:", symbol, "\n")
+      # Standardize column names to Open, High, Low, Close, Volume, Adjusted
+      names(df) <- c("Date", "Open", "High", "Low", "Close", "Volume", "Adjusted")
+      df <- na.omit(df)
 
-      stock_df
-
+      stock_list[[sym]] <- df
     }, error = function(e) {
-
-      cat("Download failed for:", symbol, "\n")
-      cat("Reason:", e$message, "\n")
-
-      NULL
+      warning(paste("Failed to load", sym, ":", e$message))
     })
-
-    stock_data[[symbol]] <- stock_df
   }
 
-  return(stock_data)
+  return(stock_list)
 }
 
-
-# Function 2: Calculate statistics for one stock
-
-calculate_statistics <- function(stock_df, symbol = "Unknown") {
-
-  prices <- stock_df$Adjusted_Close
-  prices <- prices[!is.na(prices)]
-
-  if (length(prices) == 0) {
-    stop("No valid stock prices available.")
-  }
-
-  # Calculate mode
-  frequencies <- table(round(prices, 2))
-
-  mode_value <- as.numeric(
-    names(frequencies)[which.max(frequencies)]
-  )
-
-  # Calculate 20-day moving average
-  moving_average <- if (length(prices) >= 20) {
-
-    as.numeric(
-      tail(TTR::SMA(prices, n = 20), 1)
-    )
-
-  } else {
-    NA_real_
-  }
-
-  # Calculate basic statistics
-  statistics <- data.frame(
-    Symbol = symbol,
-    Moving_Average_20_Day = moving_average,
-    Mean = mean(prices),
-    Mode = mode_value,
-    Median = median(prices),
-    Standard_Deviation = sd(prices)
-  )
-
-  return(statistics)
+# Helper function for statistical mode (numeric vectors)
+calc_mode <- function(x) {
+  x <- x[!is.na(x)]
+  if (length(x) == 0) return(NA_real_)
+  # Round slightly for continuous stock prices so ties are meaningful
+  x_rounded <- round(x, 2)
+  freq_table <- table(x_rounded)
+  mode_val <- names(freq_table)[which.max(freq_table)]
+  as.numeric(mode_val)
 }
 
-
-# Function 3: Calculate statistics for all stocks
-
-calculate_all_statistics <- function(stock_data) {
-
-  results <- list()
-
-  for (symbol in names(stock_data)) {
-
-    stock_df <- stock_data[[symbol]]
-
-    if (!is.null(stock_df)) {
-
-      results[[symbol]] <- calculate_statistics(
-        stock_df,
-        symbol
-      )
-    }
+calculate_statistics <- function(stock_df, ma_window = 20) {
+  if (!is.data.frame(stock_df) || nrow(stock_df) == 0) {
+    stop("Input must be a non-empty data frame.")
   }
 
-  if (length(results) == 0) {
-    return(data.frame())
-  }
+  close_prices <- stock_df$Close
+  sma_vec <- TTR::SMA(close_prices, n = ma_window)
+  latest_sma <- tail(na.omit(sma_vec), 1)
+  if (length(latest_sma) == 0) latest_sma <- NA_real_
 
-  statistics_table <- do.call(rbind, results)
+  stats_df <- data.frame(
+    Observations = length(close_prices),
+    Latest_Close = tail(close_prices, 1),
+    Moving_Avg_20 = as.numeric(latest_sma),
+    Mean = mean(close_prices, na.rm = TRUE),
+    Mode = calc_mode(close_prices),
+    Median = median(close_prices, na.rm = TRUE),
+    Std_Dev = sd(close_prices, na.rm = TRUE),
+    Min_Close = min(close_prices, na.rm = TRUE),
+    Max_Close = max(close_prices, na.rm = TRUE),
+    stringsAsFactors = FALSE
+  )
 
-  return(statistics_table)
+  return(list(
+    summary = stats_df,
+    sma_series = sma_vec
+  ))
 }
