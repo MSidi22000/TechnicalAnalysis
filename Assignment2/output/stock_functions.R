@@ -2,62 +2,55 @@
 # BDA400 - Assignment 2
 # Stock Data Loading and Statistics Functions
 
-# Load required packages
 library(quantmod)
 library(TTR)
 
-# Function 1: Load stock data from portfolio.txt
+# Function 1: Load stock data
 load_stock_data <- function(portfolio_file = NULL) {
 
-  # Find the portfolio file
   if (is.null(portfolio_file)) {
     possible_files <- c("portfolio.txt", "../portfolio.txt")
-    portfolio_file <- possible_files[file.exists(possible_files)][1]
+    existing_files <- possible_files[file.exists(possible_files)]
+
+    if (length(existing_files) == 0) {
+      stop("portfolio.txt was not found.")
+    }
+
+    portfolio_file <- existing_files[1]
   }
 
-  if (is.na(portfolio_file) || !file.exists(portfolio_file)) {
-    stop("portfolio.txt was not found. Check its location.")
-  }
-
-  # Read stock symbols
   symbols <- readLines(portfolio_file)
   symbols <- trimws(symbols)
   symbols <- symbols[symbols != ""]
 
-  # Create a list to store stock data
   stock_data <- list()
 
-  # Download data for each stock
   for (symbol in symbols) {
 
-    cat("Downloading data for:", symbol, "\n")
+    cat("Downloading:", symbol, "\n")
 
     stock_data[[symbol]] <- tryCatch({
 
-      # Download stock data from Yahoo Finance
-      data <- getSymbols(
+      data <- quantmod::getSymbols(
         symbol,
         src = "yahoo",
         auto.assign = FALSE
       )
 
-      # Convert adjusted closing prices into a data frame
       stock_df <- data.frame(
-        Date = as.Date(index(data)),
-        Adjusted_Close = as.numeric(Ad(data))
+        Date = as.Date(quantmod::index(data)),
+        Adjusted_Close = as.numeric(quantmod::Ad(data))
       )
 
-      return(stock_df)
+      stock_df
 
     }, error = function(e) {
 
-      message("Could not download ", symbol, ": ", e$message)
-      return(NULL)
-
+      message("Error downloading ", symbol, ": ", e$message)
+      NULL
     })
   }
 
-  # Return all downloaded stock data
   return(stock_data)
 }
 
@@ -65,7 +58,6 @@ load_stock_data <- function(portfolio_file = NULL) {
 # Function 2: Calculate statistics for one stock
 calculate_statistics <- function(stock_df, symbol = "Unknown") {
 
-  # Get adjusted closing prices
   prices <- stock_df$Adjusted_Close
   prices <- prices[!is.na(prices)]
 
@@ -73,21 +65,19 @@ calculate_statistics <- function(stock_df, symbol = "Unknown") {
     stop("No valid stock prices available.")
   }
 
-  # Calculate the mode
-  # Prices are rounded to two decimal places
-  price_frequency <- table(round(prices, 2))
+  # Calculate mode
+  frequencies <- table(round(prices, 2))
   mode_value <- as.numeric(
-    names(price_frequency)[which.max(price_frequency)]
+    names(frequencies)[which.max(frequencies)]
   )
 
-  # Calculate the 20-day moving average
+  # Calculate 20-day moving average
   moving_average <- if (length(prices) >= 20) {
-    mean(tail(prices, 20))
+    as.numeric(tail(TTR::SMA(prices, n = 20), 1))
   } else {
     NA_real_
   }
 
-  # Calculate statistics
   statistics <- data.frame(
     Symbol = symbol,
     Moving_Average_20_Day = moving_average,
@@ -117,9 +107,11 @@ calculate_all_statistics <- function(stock_data) {
     }
   }
 
-  # Combine results into one data frame
+  if (length(results) == 0) {
+    return(data.frame())
+  }
+
   statistics_table <- do.call(rbind, results)
 
   return(statistics_table)
 }
-
