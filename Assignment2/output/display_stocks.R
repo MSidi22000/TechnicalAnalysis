@@ -1,95 +1,58 @@
+# display_analysis.R
+# Utilities to print stock tables, statistics summaries, and plots
 
-# BDA400 - Assignment 2
-# Display Stock Data and Visualizations
-
-# Step 1: Load the stock functions
-source("output/stock_functions.R")
-
-# Step 2: Create the output folder if it does not exist
-if (!dir.exists("output")) {
-  dir.create("output")
-}
-
-# Step 3: Load stock data from portfolio.txt
-stock_data <- load_stock_data("portfolio.txt")
-
-# Step 4: Display the downloaded stock data
-cat("\n========== STOCK DATA ==========\n")
-
-for (symbol in names(stock_data)) {
-
-  cat("\nStock Symbol:", symbol, "\n")
-
-  if (!is.null(stock_data[[symbol]])) {
-    print(head(stock_data[[symbol]], 10))
-  } else {
-    cat("No data available for this stock.\n")
+display_stock_data <- function(stock_list, n_rows = 5) {
+  for (sym in names(stock_list)) {
+    cat("\n========================================\n")
+    cat("Stock Symbol:", sym, "\n")
+    cat("========================================\n")
+    df <- stock_list[[sym]]
+    print(head(df, n_rows))
+    cat("Total rows:", nrow(df), "| Date range:",
+        as.character(min(df$Date)), "to", as.character(max(df$Date)), "\n")
   }
 }
 
-# Step 5: Calculate statistics for all stocks
-statistics_table <- calculate_all_statistics(stock_data)
-
-# Step 6: Display calculated statistics
-cat("\n========== STOCK STATISTICS ==========\n")
-
-print(statistics_table)
-
-# Step 7: Save statistics to a CSV file
-write.csv(
-  statistics_table,
-  "output/stock_statistics.csv",
-  row.names = FALSE
-)
-
-# Step 8: Save individual stock data to CSV files
-for (symbol in names(stock_data)) {
-
-  if (!is.null(stock_data[[symbol]])) {
-
-    filename <- paste0(
-      "output/",
-      symbol,
-      "_stock_data.csv"
-    )
-
-    write.csv(
-      stock_data[[symbol]],
-      filename,
-      row.names = FALSE
-    )
-  }
+display_statistics_table <- function(stats_list) {
+  combined <- do.call(rbind, lapply(names(stats_list), function(sym) {
+    row <- stats_list[[sym]]$summary
+    cbind(Symbol = sym, row)
+  }))
+  rownames(combined) <- NULL
+  cat("\n--- Portfolio Statistics Summary ---\n")
+  print(combined, row.names = FALSE)
+  return(combined)
 }
 
-# Step 9: Display stock price charts
-valid_stocks <- stock_data[
-  !sapply(stock_data, is.null)
-]
+plot_stock_analysis <- function(stock_list, stats_list, ma_window = 20) {
+  for (sym in names(stock_list)) {
+    df <- stock_list[[sym]]
+    sma_vec <- stats_list[[sym]]$sma_series
 
-if (length(valid_stocks) > 0) {
-
-  for (symbol in names(valid_stocks)) {
-
-    stock_df <- valid_stocks[[symbol]]
+    y_range <- range(c(df$Close, sma_vec), na.rm = TRUE)
 
     plot(
-      stock_df$Date,
-      stock_df$Adjusted_Close,
+      df$Date, df$Close,
       type = "l",
-      col = "blue",
+      col = "steelblue",
       lwd = 2,
-      main = paste(symbol, "Stock Price History"),
+      ylim = y_range,
+      main = paste(sym, "- Closing Price &", ma_window, "-Day SMA"),
       xlab = "Date",
-      ylab = "Adjusted Closing Price"
+      ylab = "Price (USD)"
+    )
+
+    lines(df$Date, sma_vec, col = "darkorange", lwd = 2, lty = 2)
+    abline(h = mean(df$Close, na.rm = TRUE), col = "gray40", lty = 3)
+
+    legend(
+      "topleft",
+      legend = c("Close Price", paste0(ma_window, "-Day SMA"), "Mean Close"),
+      col = c("steelblue", "darkorange", "gray40"),
+      lty = c(1, 2, 3),
+      lwd = 2,
+      bty = "n",
+      cex = 0.85
     )
   }
-
-} else {
-
-  cat("No stock charts available.\n")
 }
-
-# Step 10: Display completion message
-cat("\n========== ANALYSIS COMPLETED ==========\n")
-cat("Stock data and statistics have been processed.\n")
-cat("CSV files have been saved in the output folder.\n")
