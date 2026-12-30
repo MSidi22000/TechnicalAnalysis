@@ -38,7 +38,7 @@ load_stock_data <- function(portfolio_file = NULL) {
       )
 
       stock_df <- data.frame(
-        Date = as.Date(quantmod::index(data)),
+        Date = as.Date(xts::index(data)),
         Adjusted_Close = as.numeric(quantmod::Ad(data))
       )
 
